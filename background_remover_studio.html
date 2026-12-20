@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Background Remover Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Classic transparency checkerboard pattern */
+    .checkerboard {
+      background-color: #f8fafc;
+      background-image:
+        linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
+        linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #cbd5e1 75%),
+        linear-gradient(-45deg, transparent 75%, #cbd5e1 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    .dark-checkerboard {
+      background-color: #0f172a;
+      background-image:
+        linear-gradient(45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e293b 75%),
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    /* Custom subtle range styling */
+    input[type="range"] {
+      accent-color: #4f46e5;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+  <!-- Top Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <!-- Eraser / Magic Cutout SVG Icon -->
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">BG Remover Studio</h1>
+          <p class="text-xs text-slate-400">Private client-side background cutout &amp; refinement</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button
+          id="sampleBtn"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+        >
+          Load Sample
+        </button>
+        <label
+          for="fileInput"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition cursor-pointer"
+        >
+          Upload Image
+        </label>
+        <input id="fileInput" type="file" accept="image/*" class="hidden" />
+        <button
+          id="downloadBtn"
+          type="button"
+          disabled
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none text-white shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+        >
+          Download PNG
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast / Status Message Banner (replaces alert/confirm) -->
+  <div id="statusBanner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+    <div id="statusInner" class="rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3 border">
+      <span id="statusText"></span>
+      <button id="closeStatusBtn" type="button" class="text-xs opacity-75 hover:opacity-100 font-semibold px-2 py-1 rounded-lg">
+        Dismiss
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Left Column: Controls & Mode -->
+    <aside class="lg:col-span-4 space-y-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+      <div>
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-3">Removal Method</h2>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            id="modeAutoBtn"
+            type="button"
+            data-mode="edge-flood"
+            class="mode-btn p-3 rounded-xl border text-left transition cursor-pointer bg-indigo-600/15 border-indigo-500 text-white"
+          >
+            <div class="text-sm font-semibold">Smart Edge Key</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Best for solid / studio BGs</div>
+          </button>
+          <button
+            id="modeColorBtn"
+            type="button"
+            data-mode="global-color"
+            class="mode-btn p-3 rounded-xl border text-left transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800"
+          >
+            <div class="text-sm font-semibold">Global Color Key</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Removes matching color anywhere</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Target Key Color -->
+      <div class="space-y-2.5 pt-2 border-t border-slate-800">
+        <div class="flex items-center justify-between">
+          <label for="keyColorPicker" class="text-sm font-medium text-slate-200">Target Background Color</label>
+          <span id="keyColorHex" class="text-xs font-mono px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">#FFFFFF</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <input
+            id="keyColorPicker"
+            type="color"
+            value="#ffffff"
+            class="w-12 h-11 rounded-xl bg-slate-800 border border-slate-700 cursor-pointer p-1"
+          />
+          <button
+            id="eyedropperBtn"
+            type="button"
+            class="flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 11l4-4a2.121 2.121 0 10-3-3l-4 4m3-3l3 3m-4-1l-7.586 7.586a2 2 0 00-.586 1.414V19h2.586a2 2 0 001.414-.586L15 11z" />
+            </svg>
+            <span id="eyedropperLabel">Pick Color on Image</span>
+          </button>
+          <button
+            id="autoDetectCornerBtn"
+            type="button"
+            title="Detect dominant border color"
+            class="py-2.5 px-3 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 transition cursor-pointer"
+          >
+            Auto Edge
+          </button>
+        </div>
+      </div>
+
+      <!-- Sliders -->
+      <div class="space-y-4 pt-2 border-t border-slate-800">
+        <div>
+          <div class="flex justify-between text-xs sm:text-sm mb-1.5">
+            <label for="toleranceSlider" class="font-medium text-slate-200">Color Tolerance</label>
+            <span id="toleranceVal" class="font-mono text-indigo-400 font-semibold">38</span>
+          </div>
+          <input id="toleranceSlider" type="range" min="1" max="160" value="38" class="w-full cursor-pointer" />
+          <p class="text-[11px] text-slate-400 mt-1">Higher values remove wider variations of the background color.</p>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs sm:text-sm mb-1.5">
+            <label for="featherSlider" class="font-medium text-slate-200">Edge Softness (Feather)</label>
+            <span id="featherVal" class="font-mono text-indigo-400 font-semibold">18</span>
+          </div>
+          <input id="featherSlider" type="range" min="0" max="80" value="18" class="w-full cursor-pointer" />
+          <p class="text-[11px] text-slate-400 mt-1">Smooths harsh cutout transitions along foreground edges.</p>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs sm:text-sm mb-1.5">
+            <label for="defringeSlider" class="font-medium text-slate-200">Color Spill / Fringe Trim</label>
+            <span id="defringeVal" class="font-mono text-indigo-400 font-semibold">25%</span>
+          </div>
+          <input id="defringeSlider" type="range" min="0" max="100" value="25" class="w-full cursor-pointer" />
+          <p class="text-[11px] text-slate-400 mt-1">Reduces leftover background tint on semi-transparent edge pixels.</p>
+        </div>
+      </div>
+
+      <!-- Manual Eraser / Restore Brush -->
+      <div class="space-y-3 pt-2 border-t border-slate-800">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-200">Manual Touch-Up Brush</span>
+          <button
+            id="clearBrushBtn"
+            type="button"
+            class="text-xs text-slate-400 hover:text-white underline cursor-pointer"
+          >
+            Reset Mask
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            data-brush="none"
+            class="brush-btn py-2 px-2.5 rounded-xl text-xs font-medium border bg-indigo-600/15 border-indigo-500 text-white transition cursor-pointer"
+          >
+            View Only
+          </button>
+          <button
+            type="button"
+            data-brush="erase"
+            class="brush-btn py-2 px-2.5 rounded-xl text-xs font-medium border bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 transition cursor-pointer"
+          >
+            Erase BG
+          </button>
+          <button
+            type="button"
+            data-brush="restore"
+            class="brush-btn py-2 px-2.5 rounded-xl text-xs font-medium border bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 transition cursor-pointer"
+          >
+            Restore FG
+          </button>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="brushSizeSlider" class="text-slate-400">Brush Size</label>
+            <span id="brushSizeVal" class="font-mono text-slate-300">28px</span>
+          </div>
+          <input id="brushSizeSlider" type="range" min="6" max="110" value="28" class="w-full cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- Preview Backdrop -->
+      <div class="space-y-2.5 pt-2 border-t border-slate-800">
+        <span class="text-sm font-medium text-slate-200 block">Preview Backdrop</span>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" data-backdrop="checker" class="backdrop-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white cursor-pointer">Light Grid</button>
+          <button type="button" data-backdrop="dark-checker" class="backdrop-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">Dark Grid</button>
+          <button type="button" data-backdrop="green" class="backdrop-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">Green</button>
+          <button type="button" data-backdrop="black" class="backdrop-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">Black</button>
+          <input id="customBackdropColor" type="color" value="#3b82f6" title="Custom preview backdrop" class="w-8 h-7 rounded-lg bg-slate-800 border border-slate-700 cursor-pointer p-0.5" />
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Column: Interactive Canvas Stage -->
+    <section class="lg:col-span-8 space-y-4">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+        <!-- Toolbar above canvas -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2">
+            <button
+              id="toggleCompareBtn"
+              type="button"
+              disabled
+              class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 border border-slate-700 transition cursor-pointer"
+            >
+              Hold / Toggle Original
+            </button>
+            <span id="imageDims" class="text-xs font-mono text-slate-400">No image loaded</span>
+          </div>
+          <div id="interactionHint" class="text-xs text-slate-400">
+            Drop an image anywhere or click Upload
+          </div>
+        </div>
+
+        <!-- Dropzone / Canvas Container -->
+        <div
+          id="dropZone"
+          class="relative w-full min-h-[380px] sm:min-h-[500px] rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/70 transition overflow-hidden checkerboard flex items-center justify-center"
+        >
+          <!-- Empty State -->
+          <div id="emptyState" class="text-center p-8 max-w-md bg-slate-950/80 backdrop-blur-md rounded-2xl border border-slate-800 m-4">
+            <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+              </svg>
+            </div>
+            <h3 class="text-base font-semibold text-white">Drop your image here</h3>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1.5">
+              Supports PNG, JPG, WebP. Works best on images with clean or uniform backgrounds—or load a sample to try right away.
+            </p>
+            <div class="mt-5 flex items-center justify-center gap-3">
+              <label
+                for="fileInput"
+                class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+              >
+                Choose File
+              </label>
+              <button
+                id="emptySampleBtn"
+                type="button"
+                class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+              >
+                Try Sample
+              </button>
+            </div>
+          </div>
+
+          <!-- Display Canvas -->
+          <canvas id="outputCanvas" class="hidden max-w-full max-h-[70vh] object-contain touch-none"></canvas>
+
+          <!-- Brush Cursor Ring -->
+          <div
+            id="brushCursor"
+            class="hidden pointer-events-none fixed rounded-full border-2 border-indigo-400 bg-indigo-400/15 -translate-x-1/2 -translate-y-1/2 z-30"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Tips Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-400">
+        <div class="bg-slate-900/70 border border-slate-800/80 rounded-xl p-3.5">
+          <span class="font-semibold text-slate-200 block mb-0.5">1. Pick Background Color</span>
+          Click <em>Pick Color on Image</em> and tap the background to sample its exact RGB value.
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800/80 rounded-xl p-3.5">
+          <span class="font-semibold text-slate-200 block mb-0.5">2. Tune Edge &amp; Tolerance</span>
+          Adjust tolerance to clear uneven lighting, then add edge softness for natural hair or curves.
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800/80 rounded-xl p-3.5">
+          <span class="font-semibold text-slate-200 block mb-0.5">3. Brush &amp; Export</span>
+          Use <em>Erase BG</em> or <em>Restore FG</em> for tricky spots, then export a transparent PNG.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * Background Remover Studio
+     * Performs client-side background removal using:
+     *  - Edge-connected flood fill ("Smart Edge Key") or global Euclidean RGB distance ("Global Color Key")
+     *  - Smooth alpha feathering across tolerance boundary
+     *  - Color spill / fringe reduction
+     *  - User-editable manual mask overrides (erase / restore brush)
+     */
+    (function () {
+      // DOM References
+      const fileInput = document.getElementById('fileInput');
+      const sampleBtn = document.getElementById('sampleBtn');
+      const emptySampleBtn = document.getElementById('emptySampleBtn');
+      const downloadBtn = document.getElementById('downloadBtn');
+      const dropZone = document.getElementById('dropZone');
+      const emptyState = document.getElementById('emptyState');
+      const outputCanvas = document.getElementById('outputCanvas');
+      const outputCtx = outputCanvas.getContext('2d', { willReadFrequently: true });
+      const imageDims = document.getElementById('imageDims');
+      const interactionHint = document.getElementById('interactionHint');
+
+      // Status banner elements
+      const statusBanner = document.getElementById('statusBanner');
+      const statusInner = document.getElementById('statusInner');
+      const statusText = document.getElementById('statusText');
+      const closeStatusBtn = document.getElementById('closeStatusBtn');
+
+      // Controls
+      const modeButtons = document.querySelectorAll('.mode-btn');
+      const keyColorPicker = document.getElementById('keyColorPicker');
+      const keyColorHex = document.getElementById('keyColorHex');
+      const eyedropperBtn = document.getElementById('eyedropperBtn');
+      const eyedropperLabel = document.getElementById('eyedropperLabel');
+      const autoDetectCornerBtn = document.getElementById('autoDetectCornerBtn');
+
+      const toleranceSlider = document.getElementById('toleranceSlider');
+      const toleranceVal = document.getElementById('toleranceVal');
+      const featherSlider = document.getElementById('featherSlider');
+      const featherVal = document.getElementById('featherVal');
+      const defringeSlider = document.getElementById('defringeSlider');
+      const defringeVal = document.getElementById('defringeVal');
+
+      const brushButtons = document.querySelectorAll('.brush-btn');
+      const brushSizeSlider = document.getElementById('brushSizeSlider');
+      const brushSizeVal = document.getElementById('brushSizeVal');
+      const clearBrushBtn = document.getElementById('clearBrushBtn');
+      const brushCursor = document.getElementById('brushCursor');
+
+      const backdropButtons = document.querySelectorAll('.backdrop-btn');
+      const customBackdropColor = document.getElementById('customBackdropColor');
+      const toggleCompareBtn = document.getElementById('toggleCompareBtn');
+
+      // Offscreen buffers for full-resolution processing
+      const sourceCanvas = document.createElement('canvas');
+      const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+
+      // Application State
+      const state = {
+        hasImage: false,
+        width: 0,
+        height: 0,
+        originalPixels: null, // Uint8ClampedArray of original image
+        manualMask: null,     // Int8Array: 0 = automatic, -1 = force erased (alpha 0), +1 = force restored (alpha 255)
+        mode: 'edge-flood',   // 'edge-flood' | 'global-color'
+        keyColor: { r: 255, g: 255, b: 255 },
+        tolerance: 38,
+        feather: 18,
+        defringe: 0.25,
+        brushMode: 'none',    // 'none' | 'erase' | 'restore'
+        brushSize: 28,
+        isEyedropping: false,
+        isDrawing: false,
+        showOriginal: false
+      };
+
+      // Show non-blocking status message
+      function showStatus(message, type = 'info') {
+        statusBanner.classList.remove('hidden');
+        statusText.textContent = message;
+        statusInner.className = 'rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3 border ';
+        if (type === 'error') {
+          statusInner.className += 'bg-rose-950/80 border-rose-700 text-rose-200';
+        } else if (type === 'success') {
+          statusInner.className += 'bg-emerald-950/80 border-emerald-700 text-emerald-200';
+        } else {
+          statusInner.className += 'bg-indigo-950/80 border-indigo-700 text-indigo-200';
+        }
+      }
+
+      closeStatusBtn.addEventListener('click', () => {
+        statusBanner.classList.add('hidden');
+      });
+
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        return {
+          r: (num >> 16) & 255,
+          g: (num >> 8) & 255,
+          b: num & 255
+        };
+      }
+
+      function rgbToHex(r, g, b) {
+        const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+      }
+
+      function setKeyColor(r, g, b) {
+        state.keyColor = { r, g, b };
+        const hex = rgbToHex(r, g, b);
+        keyColorPicker.value = hex.toLowerCase();
+        keyColorHex.textContent = hex;
+        if (state.hasImage) {
+          processAndRender();
+        }
+      }
+
+      // Load an HTMLImageElement into full-resolution buffers
+      function loadImageElement(img) {
+        try {
+          // Cap max working dimension gently for smooth browser performance on huge 4K+ photos
+          const maxDim = 2200;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+
+          if (!w || !h) {
+            showStatus('Could not read image dimensions.', 'error');
+            return;
+          }
+
+          if (w > maxDim || h > maxDim) {
+            const scale = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+
+          state.width = w;
+          state.height = h;
+          sourceCanvas.width = w;
+          sourceCanvas.height = h;
+          outputCanvas.width = w;
+          outputCanvas.height = h;
+
+          sourceCtx.clearRect(0, 0, w, h);
+          sourceCtx.drawImage(img, 0, 0, w, h);
+
+          const imgData = sourceCtx.getImageData(0, 0, w, h);
+          state.originalPixels = new Uint8ClampedArray(imgData.data);
+          state.manualMask = new Int8Array(w * h); // initialized to 0
+          state.hasImage = true;
+          state.showOriginal = false;
+
+          emptyState.classList.add('hidden');
+          outputCanvas.classList.remove('hidden');
+          downloadBtn.disabled = false;
+          toggleCompareBtn.disabled = false;
+          imageDims.textContent = `${w} × ${h} px`;
+
+          // Auto-sample top-left corner color as a helpful starting point
+          setKeyColor(state.originalPixels[0], state.originalPixels[1], state.originalPixels[2]);
+          processAndRender();
+          showStatus('Image loaded! Adjust tolerance or pick a background color to refine.', 'success');
+        } catch (err) {
+          showStatus('Unable to process image due to browser canvas restrictions.', 'error');
+        }
+      }
+
+      function handleFile(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+          showStatus('Please choose a valid image file (PNG, JPG, WebP, etc.).', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => loadImageElement(img);
+          img.onerror = () => showStatus('Failed to decode the selected image.', 'error');
+          img.src = e.target.result;
+        };
+        reader.onerror = () => showStatus('Error reading file from disk.', 'error');
+        reader.readAsDataURL(file);
+      }
+
+      // Generate a crisp demo image on a solid light background so users can test immediately
+      function loadSampleImage() {
+        const w = 720;
+        const h = 540;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+
+        // Clean background
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(0, 0, w, h);
+
+        // Decorative geometric emblem / character illustration
+        ctx.save();
+        ctx.translate(w / 2, h / 2 + 10);
+
+        // Soft drop shadow on subject
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetY = 12;
+
+        // Outer badge
+        const grad = ctx.createLinearGradient(-130, -130, 130, 130);
+        grad.addColorStop(0, '#4f46e5');
+        grad.addColorStop(1, '#ec4899');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, -15, 128, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowColor = 'transparent';
+
+        // Inner white star / diamond burst
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        const spikes = 8;
+        const outerR = 82;
+        const innerR = 38;
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const angle = (i * Math.PI) / spikes - Math.PI / 2;
+          const x = Math.cos(angle) * r;
+          const y = -15 + Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Center accent circle
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(0, -15, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Label pill below
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-115, 132, 230, 44, 22);
+        ctx.fill();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SAMPLE CUTOUT', 0, 154);
+
+        ctx.restore();
+
+        const img = new Image();
+        img.onload = () => loadImageElement(img);
+        img.src = c.toDataURL('image/png');
+      }
+
+      // Detect most common border color around image perimeter
+      function autoDetectEdgeColor() {
+        if (!state.hasImage || !state.originalPixels) return;
+        const { width: w, height: h, originalPixels: px } = state;
+        const buckets = new Map();
+        const step = Math.max(1, Math.floor(Math.min(w, h) / 180));
+
+        const sampleCoord = (x, y) => {
+          const idx = (y * w + x) * 4;
+          if (px[idx + 3] < 20) return;
+          // Quantize to buckets of 16 for stable dominant color
+          const qr = Math.round(px[idx] / 16) * 16;
+          const qg = Math.round(px[idx + 1] / 16) * 16;
+          const qb = Math.round(px[idx + 2] / 16) * 16;
+          const key = `${qr},${qg},${qb}`;
+          const entry = buckets.get(key) || { count: 0, rSum: 0, gSum: 0, bSum: 0 };
+          entry.count += 1;
+          entry.rSum += px[idx];
+          entry.gSum += px[idx + 1];
+          entry.bSum += px[idx + 2];
+          buckets.set(key, entry);
+        };
+
+        for (let x = 0; x < w; x += step) {
+          sampleCoord(x, 0);
+          sampleCoord(x, h - 1);
+        }
+        for (let y = 0; y < h; y += step) {
+          sampleCoord(0, y);
+          sampleCoord(w - 1, y);
+        }
+
+        let best = null;
+        for (const entry of buckets.values()) {
+          if (!best || entry.count > best.count) {
+            best = entry;
+          }
+        }
+
+        if (best && best.count > 0) {
+          setKeyColor(best.rSum / best.count, best.gSum / best.count, best.bSum / best.count);
+          showStatus('Detected dominant border color.', 'info');
+        }
+      }
+
+      // Compute RGB Euclidean distance
+      function colorDistance(r1, g1, b1, r2, g2, b2) {
+        const dr = r1 - r2;
+        const dg = g1 - g2;
+        const db = b1 - b2;
+        return Math.sqrt(dr * dr + dg * dg + db * db);
+      }
+
+      // Main background removal & compositing pipeline
+      function processAndRender() {
+        if (!state.hasImage || !state.originalPixels) return;
+
+        if (state.showOriginal) {
+          const rawData = new ImageData(new Uint8ClampedArray(state.originalPixels), state.width, state.height);
+          outputCtx.putImageData(rawData, 0, 0);
+          return;
+        }
+
+        const { width: w, height: h, originalPixels: src, manualMask, keyColor, tolerance, feather, defringe } = state;
+        const totalPixels = w * h;
+        const out = new Uint8ClampedArray(src);
+
+        // Compute distance map for every pixel
+        const distMap = new Float32Array(totalPixels);
+        for (let i = 0; i < totalPixels; i++) {
+          const p = i * 4;
+          distMap[i] = colorDistance(src[p], src[p + 1], src[p + 2], keyColor.r, keyColor.g, keyColor.b);
+        }
+
+        // Determine which pixels belong to background
+        const bgMask = new Uint8Array(totalPixels); // 1 = background candidate, 0 = foreground
+
+        if (state.mode === 'global-color') {
+          const maxRemoveDist = tolerance + feather * 0.5;
+          for (let i = 0; i < totalPixels; i++) {
+            if (distMap[i] <= maxRemoveDist) {
+              bgMask[i] = 1;
+            }
+          }
+        } else {
+          // Edge-connected BFS flood fill starting from all border pixels
+          const visited = new Uint8Array(totalPixels);
+          const queue = new Int32Array(totalPixels);
+          let head = 0;
+          let tail = 0;
+          const seedThreshold = tolerance * 1.15 + feather * 0.4;
+
+          const tryEnqueue = (idx) => {
+            if (idx < 0 || idx >= totalPixels || visited[idx]) return;
+            visited[idx] = 1;
+            if (distMap[idx] <= seedThreshold) {
+              bgMask[idx] = 1;
+              queue[tail++] = idx;
+            }
+          };
+
+          for (let x = 0; x < w; x++) {
+            tryEnqueue(x);
+            tryEnqueue((h - 1) * w + x);
+          }
+          for (let y = 1; y < h - 1; y++) {
+            tryEnqueue(y * w);
+            tryEnqueue(y * w + (w - 1));
+          }
+
+          while (head < tail) {
+            const curr = queue[head++];
+            const cx = curr % w;
+            const cy = (curr - cx) / w;
+
+            if (cx > 0) tryEnqueue(curr - 1);
+            if (cx < w - 1) tryEnqueue(curr + 1);
+            if (cy > 0) tryEnqueue(curr - w);
+            if (cy < h - 1) tryEnqueue(curr + w);
+          }
+        }
+
+        // Apply alpha transitions, feathering, defringing, and manual brush mask
+        const hardCutoff = tolerance;
+        const softRange = Math.max(1, feather);
+
+        for (let i = 0; i < totalPixels; i++) {
+          const p = i * 4;
+          const origAlpha = src[p + 3];
+          let alpha = origAlpha;
+
+          if (bgMask[i] === 1) {
+            const d = distMap[i];
+            if (d <= hardCutoff) {
+              alpha = 0;
+            } else {
+              // Smooth transition from 0 to origAlpha across feather width
+              const t = Math.min(1, (d - hardCutoff) / softRange);
+              // Smoothstep curve for natural edges
+              const smooth = t * t * (3 - 2 * t);
+              alpha = origAlpha * smooth;
+            }
+          }
+
+          // Defringe semi-transparent edge pixels by pulling RGB slightly away from key color
+          if (alpha > 0 && alpha < 255 && defringe > 0) {
+            const factor = (1 - alpha / 255) * defringe;
+            out[p] = Math.max(0, Math.min(255, src[p] + (src[p] - keyColor.r) * factor));
+            out[p + 1] = Math.max(0, Math.min(255, src[p + 1] + (src[p + 1] - keyColor.g) * factor));
+            out[p + 2] = Math.max(0, Math.min(255, src[p + 2] + (src[p + 2] - keyColor.b) * factor));
+          }
+
+          // Manual brush overrides
+          if (manualMask[i] === -1) {
+            alpha = 0;
+          } else if (manualMask[i] === 1) {
+            alpha = origAlpha > 0 ? origAlpha : 255;
+          }
+
+          out[p + 3] = Math.round(alpha);
+        }
+
+        outputCtx.putImageData(new ImageData(out, w, h), 0, 0);
+      }
+
+      // Map pointer event coordinates to canvas pixel coordinates
+      function getCanvasCoords(clientX, clientY) {
+        const rect = outputCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        const scaleX = outputCanvas.width / rect.width;
+        const scaleY = outputCanvas.height / rect.height;
+        const x = Math.floor((clientX - rect.left) * scaleX);
+        const y = Math.floor((clientY - rect.top) * scaleY);
+        if (x < 0 || y < 0 || x >= outputCanvas.width || y >= outputCanvas.height) return null;
+        return { x, y, rect };
+      }
+
+      // Apply circular brush stroke into manualMask
+      function applyBrushAt(cx, cy) {
+        if (!state.hasImage || !state.manualMask || state.brushMode === 'none') return;
+        const r = state.brushSize;
+        const rSq = r * r;
+        const w = state.width;
+        const h = state.height;
+        const overrideVal = state.brushMode === 'erase' ? -1 : 1;
+
+        const minX = Math.max(0, cx - r);
+        const maxX = Math.min(w - 1, cx + r);
+        const minY = Math.max(0, cy - r);
+        const maxY = Math.min(h - 1, cy + r);
+
+        for (let y = minY; y <= maxY; y++) {
+          const dy = y - cy;
+          for (let x = minX; x <= maxX; x++) {
+            const dx = x - cx;
+            if (dx * dx + dy * dy <= rSq) {
+              state.manualMask[y * w + x] = overrideVal;
+            }
+          }
+        }
+        processAndRender();
+      }
+
+      // Pointer interactions on output canvas (eyedropper & brush)
+      function handlePointerDown(e) {
+        if (!state.hasImage) return;
+        const pt = clientXY(e);
+        const coords = getCanvasCoords(pt.x, pt.y);
+        if (!coords) return;
+
+        if (state.isEyedropping) {
+          const idx = (coords.y * state.width + coords.x) * 4;
+          setKeyColor(
+            state.originalPixels[idx],
+            state.originalPixels[idx + 1],
+            state.originalPixels[idx + 2]
+          );
+          state.isEyedropping = false;
+          eyedropperLabel.textContent = 'Pick Color on Image';
+          eyedropperBtn.classList.remove('ring-2', 'ring-indigo-400');
+          outputCanvas.style.cursor = state.brushMode !== 'none' ? 'none' : 'default';
+          showStatus(`Sampled ${rgbToHex(state.originalPixels[idx], state.originalPixels[idx + 1], state.originalPixels[idx + 2])} from image.`, 'info');
+          return;
+        }
+
+        if (state.brushMode !== 'none') {
+          state.isDrawing = true;
+          applyBrushAt(coords.x, coords.y);
+        }
+      }
+
+      function handlePointerMove(e) {
+        const pt = clientXY(e);
+        if (state.hasImage && state.brushMode !== 'none' && !state.isEyedropping) {
+          const coords = getCanvasCoords(pt.x, pt.y);
+          if (coords) {
+            const rect = coords.rect;
+            const visualScale = rect.width / outputCanvas.width;
+            const diam = Math.max(8, state.brushSize * 2 * visualScale);
+            brushCursor.style.width = `${diam}px`;
+            brushCursor.style.height = `${diam}px`;
+            brushCursor.style.left = `${pt.x}px`;
+            brushCursor.style.top = `${pt.y}px`;
+            brushCursor.classList.remove('hidden');
+          } else {
+            brushCursor.classList.add('hidden');
+          }
+        } else {
+          brushCursor.classList.add('hidden');
+        }
+
+        if (!state.isDrawing || state.brushMode === 'none') return;
+        const coords = getCanvasCoords(pt.x, pt.y);
+        if (coords) {
+          applyBrushAt(coords.x, coords.y);
+        }
+      }
+
+      function handlePointerUp() {
+        state.isDrawing = false;
+      }
+
+      function clientXY(e) {
+        if (e.touches && e.touches.length > 0) {
+          return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+        if (e.changedTouches && e.changedTouches.length > 0) {
+          return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+        }
+        return { x: e.clientX, y: e.clientY };
+      }
+
+      outputCanvas.addEventListener('mousedown', handlePointerDown);
+      window.addEventListener('mousemove', handlePointerMove);
+      window.addEventListener('mouseup', handlePointerUp);
+      outputCanvas.addEventListener('mouseleave', () => brushCursor.classList.add('hidden'));
+
+      outputCanvas.addEventListener('touchstart', (e) => {
+        if (state.brushMode !== 'none' || state.isEyedropping) {
+          e.preventDefault();
+          handlePointerDown(e);
+        }
+      }, { passive: false });
+
+      outputCanvas.addEventListener('touchmove', (e) => {
+        if (state.isDrawing) {
+          e.preventDefault();
+          handlePointerMove(e);
+        }
+      }, { passive: false });
+
+      window.addEventListener('touchend', handlePointerUp);
+
+      // File upload & Drag-and-Drop events
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFile(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+
+      sampleBtn.addEventListener('click', loadSampleImage);
+      emptySampleBtn.addEventListener('click', loadSampleImage);
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-indigo-500', 'ring-2', 'ring-indigo-500/30');
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-indigo-500', 'ring-2', 'ring-indigo-500/30');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'ring-2', 'ring-indigo-500/30');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // Mode buttons
+      modeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          modeButtons.forEach((b) => {
+            const active = b === btn;
+            b.className = `mode-btn p-3 rounded-xl border text-left transition cursor-pointer ${
+              active
+                ? 'bg-indigo-600/15 border-indigo-500 text-white'
+                : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800'
+            }`;
+          });
+          if (state.hasImage) processAndRender();
+        });
+      });
+
+      // Color controls
+      keyColorPicker.addEventListener('input', (e) => {
+        const rgb = hexToRgb(e.target.value);
+        setKeyColor(rgb.r, rgb.g, rgb.b);
+      });
+
+      eyedropperBtn.addEventListener('click', () => {
+        if (!state.hasImage) {
+          showStatus('Load an image first before picking a color.', 'info');
+          return;
+        }
+        state.isEyedropping = !state.isEyedropping;
+        if (state.isEyedropping) {
+          eyedropperLabel.textContent = 'Click Image Now...';
+          eyedropperBtn.classList.add('ring-2', 'ring-indigo-400');
+          outputCanvas.style.cursor = 'crosshair';
+          interactionHint.textContent = 'Click anywhere on the image to sample background color';
+        } else {
+          eyedropperLabel.textContent = 'Pick Color on Image';
+          eyedropperBtn.classList.remove('ring-2', 'ring-indigo-400');
+          outputCanvas.style.cursor = state.brushMode !== 'none' ? 'none' : 'default';
+          interactionHint.textContent = 'Drop an image anywhere or click Upload';
+        }
+      });
+
+      autoDetectCornerBtn.addEventListener('click', () => {
+        if (!state.hasImage) {
+          showStatus('Load an image first to detect its border color.', 'info');
+          return;
+        }
+        autoDetectEdgeColor();
+      });
+
+      // Sliders
+      toleranceSlider.addEventListener('input', (e) => {
+        state.tolerance = Number(e.target.value);
+        toleranceVal.textContent = String(state.tolerance);
+        if (state.hasImage) processAndRender();
+      });
+
+      featherSlider.addEventListener('input', (e) => {
+        state.feather = Number(e.target.value);
+        featherVal.textContent = String(state.feather);
+        if (state.hasImage) processAndRender();
+      });
+
+      defringeSlider.addEventListener('input', (e) => {
+        const pct = Number(e.target.value);
+        state.defringe = pct / 100;
+        defringeVal.textContent = `${pct}%`;
+        if (state.hasImage) processAndRender();
+      });
+
+      // Brush buttons
+      brushButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.brushMode = btn.dataset.brush;
+          state.isEyedropping = false;
+          eyedropperLabel.textContent = 'Pick Color on Image';
+          eyedropperBtn.classList.remove('ring-2', 'ring-indigo-400');
+
+          brushButtons.forEach((b) => {
+            const active = b === btn;
+            b.className = `brush-btn py-2 px-2.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+              active
+                ? 'bg-indigo-600/15 border-indigo-500 text-white'
+                : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800'
+            }`;
+          });
+
+          outputCanvas.style.cursor = state.brushMode !== 'none' ? 'none' : 'default';
+          interactionHint.textContent =
+            state.brushMode === 'erase'
+              ? 'Drag across image to force-erase background'
+              : state.brushMode === 'restore'
+              ? 'Drag across image to restore foreground details'
+              : 'Drop an image anywhere or click Upload';
+        });
+      });
+
+      brushSizeSlider.addEventListener('input', (e) => {
+        state.brushSize = Number(e.target.value);
+        brushSizeVal.textContent = `${state.brushSize}px`;
+      });
+
+      clearBrushBtn.addEventListener('click', () => {
+        if (!state.hasImage || !state.manualMask) return;
+        state.manualMask.fill(0);
+        processAndRender();
+        showStatus('Cleared manual brush strokes.', 'info');
+      });
+
+      // Preview backdrop selector
+      function clearBackdropClasses() {
+        dropZone.classList.remove('checkerboard', 'dark-checkerboard');
+        dropZone.style.backgroundColor = '';
+      }
+
+      backdropButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          clearBackdropClasses();
+          const type = btn.dataset.backdrop;
+          if (type === 'checker') {
+            dropZone.classList.add('checkerboard');
+          } else if (type === 'dark-checker') {
+            dropZone.classList.add('dark-checkerboard');
+          } else if (type === 'green') {
+            dropZone.style.backgroundColor = '#16a34a';
+          } else if (type === 'black') {
+            dropZone.style.backgroundColor = '#020617';
+          }
+
+          backdropButtons.forEach((b) => {
+            const active = b === btn;
+            b.className = `backdrop-btn px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+              active
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`;
+          });
+        });
+      });
+
+      customBackdropColor.addEventListener('input', (e) => {
+        clearBackdropClasses();
+        backdropButtons.forEach((b) => {
+          b.className = 'backdrop-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
+        });
+        dropZone.style.backgroundColor = e.target.value;
+      });
+
+      // Compare original toggle
+      toggleCompareBtn.addEventListener('click', () => {
+        if (!state.hasImage) return;
+        state.showOriginal = !state.showOriginal;
+        toggleCompareBtn.classList.toggle('bg-indigo-600', state.showOriginal);
+        toggleCompareBtn.classList.toggle('text-white', state.showOriginal);
+        processAndRender();
+      });
+
+      // Export transparent PNG
+      downloadBtn.addEventListener('click', () => {
+        if (!state.hasImage) return;
+        try {
+          // Ensure latest processed output is on outputCanvas even if viewing original
+          const prevOrig = state.showOriginal;
+          if (prevOrig) {
+            state.showOriginal = false;
+            processAndRender();
+          }
+
+          const dataUrl = outputCanvas.toDataURL('image/png');
+          const link = document.createElement('a');
+          link.download = 'background-removed.png';
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+
+          if (prevOrig) {
+            state.showOriginal = true;
+            processAndRender();
+          }
+
+          showStatus('Exported transparent PNG successfully.', 'success');
+        } catch (err) {
+          showStatus('Could not export PNG from canvas.', 'error');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
